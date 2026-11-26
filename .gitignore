@@ -7,6 +7,11 @@ models/
 depreciated/
 LA.zip
 LA/
+for-original.zip
+for-original/
+fake-braccent.zip
+Fake_BrAccent/
+DATA*/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

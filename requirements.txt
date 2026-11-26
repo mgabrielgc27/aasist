@@ -5,3 +5,5 @@ soundfile
 tensorboard
 kaggle
 six
+scipy
+scikit-learn
