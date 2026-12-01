@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Detector de Deepfake de Áudio — AASIST-L</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      max-width: 780px;
+      margin: 24px auto;
+      padding: 0 16px;
+      line-height: 1.5;
+      color: #222;
+    }
+    form {
+      border: 1px solid #ccc;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .row {
+      margin-bottom: 12px;
+    }
+    audio {
+      display: block;
+      width: 100%;
+      margin-top: 8px;
+    }
+    #status {
+      margin: 12px 0;
+      font-weight: bold;
+    }
+    .error {
+      color: #b00020;
+    }
+    #result {
+      border: 1px solid #ccc;
+      padding: 16px;
+      display: none;
+    }
+    .verdict {
+      font-size: 1.4rem;
+      font-weight: bold;
+      margin: 0 0 8px 0;
+    }
+    .real {
+      color: #0b6e26;
+    }
+    .deepfake {
+      color: #b00020;
+    }
+    #spectrogram {
+      max-width: 100%;
+      height: auto;
+      border: 1px solid #ddd;
+      margin-top: 8px;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <h1>Detector de Deepfake de Áudio (AASIST-L)</h1>
+  <p>Anexe um arquivo de áudio (WAV, FLAC, MP3, OGG, M4A, etc.) para gerar o espectrograma e verificar se é real ou deepfake.</p>
+
+  <form id="upload-form">
+    <div class="row">
+      <label for="audio-input">Arquivo de áudio:</label><br>
+      <input id="audio-input" name="audio" type="file" accept="audio/*" required>
+    </div>
+
+    <div class="row" id="player-container" style="display: none;">
+      <audio id="audio-player" controls></audio>
+    </div>
+
+    <button id="submit-btn" type="submit">Analisar áudio</button>
+  </form>
+
+  <div id="status"></div>
+
+  <div id="result">
+    <p id="verdict" class="verdict"></p>
+    <p id="details"></p>
+
+    <h3>Espectrograma</h3>
+    <img id="spectrogram" alt="Espectrograma do áudio">
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
