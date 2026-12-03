@@ -10,6 +10,10 @@ for-original/
 fake-braccent.zip
 Fake_BrAccent/
 DATA*/
+*.bbl*
+*.nav
+*.snm
+*.synctex*
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
