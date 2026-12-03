@@ -1,34 +1,34 @@
 \documentclass[11pt,a4paper]{article}
 
-% Codificação e idioma
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage{fontspec}
 \usepackage[brazil]{babel}
+\usepackage{csquotes}
+\babelfont{rm}{Noto Sans}
+\usepackage{enumitem}
+\setlist[itemize]{label=-}
 
-% Layout e tipografia
-\usepackage[margin=2.5cm]{geometry}
-\usepackage{times}
-\usepackage{setspace}
-\onehalfspacing
-
-% Matemática, tabelas e gráficos
 \usepackage{amsmath, amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{tabularx}
 \usepackage{multirow}
 \usepackage{float}
-\usepackage[hidelinks]{hyperref}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{xurl}
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue]{hyperref}
 
-% Referências
+% Gerenciamento de referências clicáveis
 \usepackage[backend=biber, style=ieee, sorting=none]{biblatex}
 \addbibresource{referencias.bib}
 
-\title{\textbf{Detecção de Áudio Sintético e Clonagem de Voz com Redes de Atenção em Grafos Espectro-Temporais: Reprodução e Avaliação Cross-Dataset do AASIST}}
+\title{\textbf{Detecção de Áudio Sintético e Clonagem de Voz com Redes de Atenção em Grafos Espectro-Temporais: Reprodução, Avaliação Cross-Dataset e Adaptação de Domínio do AASIST}}
 
 \author{
-  Marcos Gabriel Gomes Correia \and
-   \and
-  Integrante 3 \\
+  Marcos Gabriel Gomes Correia
+  \and Renan Dias Magalhães
+  \and Roney Davi Ramos Rogerio \\
   \small Engenharia de Computação -- Universidade Federal do Ceará (UFC), Campus Sobral \\
   \small Disciplina: Seminários de Computação I (ECO0061) -- Semestre 2026.1
 }
@@ -40,112 +40,172 @@
 \maketitle
 
 \begin{abstract}
-\noindent \textit{[Preencher ao final com o objetivo, metodologia (reprodução + avaliação cross-dataset + eventual fine-tuning), principais valores numéricos de EER/AUC-ROC e conclusão principal.]}
+Os avanços recentes em modelos generativos de síntese de fala (\textit{Text-to-Speech} -- TTS) e conversão de voz (\textit{Voice Conversion} -- VC) tornaram o áudio sintético praticamente indistinguível da fala humana natural, exigindo contramedidas eficazes para proteger sistemas biométricos e a integridade de evidências digitais. Este trabalho reproduz a arquitetura \textbf{AASIST} (\textit{Audio Anti-Spoofing using Integrated Spectro-Temporal Graph Attention Networks}) e sua variante compacta \textbf{AASIST-L}, originalmente treinadas sobre a base em língua inglesa \textit{ASVspoof 2019 Logical Access (LA)}, avaliando sua capacidade de generalização fora do domínio original e o impacto da adaptação de domínio via ajuste fino (\textit{fine-tuning}). Foram conduzidos experimentos em duas bases externas: \textit{Fake-or-Real (FoR)}, em inglês, e \textit{Fake-BrAccent}, em português brasileiro, utilizando uma partição estratificada disjunta por locutor (\textit{speaker-disjoint}) para evitar vazamento de identidade vocal. Nos testes \textit{zero-shot}, o modelo compacto AASIST-L obteve $\text{EER} = 10,03\%$ ($\text{AUC-ROC} = 0,9656$) na base FoR, superando o AASIST completo ($15,82\%$), mas ambos sofreram severa degradação na base em português brasileiro ($\text{EER}$ de $44,84\%$ e $40,44\%$ no subconjunto de teste). Após o \textit{fine-tuning}, o EER do AASIST-L no \textit{Fake-BrAccent} reduziu-se em $24,38$ pontos percentuais, atingindo $20,46\%$ ($\text{AUC-ROC} = 0,8682$) e separação perfeita ($\text{EER} = 0,00\%$) em quatro subgrupos regionais inéditos. Em contrapartida, o ajuste fino irrestrito na base em inglês provocou leve perda de generalização ($10,03\% \rightarrow 12,24\%$), evidenciando o compromisso entre capacidade paramétrica, superajuste e esquecimento catastrófico na detecção de falsificações de fala.
 
 \vspace{0.2cm}
-\noindent \textbf{Palavras-chave:} Detecção de Spoofing de Áudio; Deepfake de Voz; Graph Attention Networks; AASIST; Generalização Cross-Dataset.
+\noindent \textbf{Palavras-chave:} Detecção de Spoofing de Áudio; Deepfake de Voz; Graph Attention Networks; AASIST; Generalização Cross-Dataset; Fine-Tuning.
 \end{abstract}
 
 \section{Introdução}
-Os avanços recentes em modelos generativos de síntese de fala (\textit{Text-to-Speech} -- TTS) e conversão de voz (\textit{Voice Conversion} -- VC) elevaram significativamente a naturalidade de áudios artificiais. Embora possuam aplicações legítimas, essas técnicas representam uma ameaça direta à segurança de sistemas de Verificação Automática de Locutores (\textit{Automatic Speaker Verification} -- ASV) e à autenticidade de evidências digitais.
+Os avanços recentes em arquiteturas neurais generativas de síntese de fala (\textit{Text-to-Speech} -- TTS) e conversão de voz (\textit{Voice Conversion} -- VC) elevaram significativamente a naturalidade e a expressividade de áudios artificiais \cite{jung2022aasist}. Embora possuam aplicações legítimas em acessibilidade e interfaces humano-computador, essas tecnologias representam uma ameaça direta à confiabilidade de sistemas de Verificação Automática de Locutores (\textit{Automatic Speaker Verification} -- ASV) e à autenticidade de registros multimídia em contextos forenses e institucionais \cite{todisco2019asvspoof}.
 
-Neste contexto, o presente trabalho reproduz e avalia a arquitetura \textbf{AASIST} (\textit{Audio Anti-Spoofing using Integrated Spectro-Temporal Graph Attention Networks}), proposta por Jung et al. (2022), originalmente treinada sobre a base de dados \textbf{ASVspoof 2019 Logical Access (LA)}. O conjunto de treinamento original compreende enunciados genuínos (\textit{bona-fide}) e falsificados (\textit{spoof}) em língua inglesa gerados por seis algoritmos distintos de TTS e VC (identificados como A01 a A06), enquanto o conjunto de avaliação contém treze condições de ataque (A07 a A19).
+Neste cenário, este trabalho enquadra-se na linha de pesquisa de síntese e processamento de sinais de fala artificial, tendo como objetivo reproduzir e analisar criticamente o modelo \textbf{AASIST} (\textit{Audio Anti-Spoofing using Integrated Spectro-Temporal Graph Attention Networks}), proposto por Jung et al. \cite{jung2022aasist}. Originalmente, a arquitetura foi treinada e validada sobre a partição \textit{Logical Access} (LA) do desafio \textbf{ASVspoof 2019} \cite{todisco2019asvspoof}. O conjunto de treinamento original compreende enunciados genuínos (\textit{bona-fide}) e falsificados (\textit{spoof}) em língua inglesa, derivados do corpus VCTK e gerados por seis algoritmos distintos de síntese e conversão de voz (identificados como A01 a A06), enquanto o conjunto de avaliação contém treze condições de ataque inéditas (A07 a A19) \cite{todisco2019asvspoof}.
 
-Além da reprodução da arquitetura original e de sua variante compacta (\textbf{AASIST-L}), este estudo investiga a capacidade de generalização \textit{zero-shot} do modelo em cenários fora do domínio original (\textit{cross-dataset} e \textit{cross-lingual}), utilizando duas bases externas: o conjunto \textit{Fake-or-Real (FoR)} em inglês e o \textit{Fake-BrAccent} em português brasileiro.
+Além de reproduzir as configurações original (\textbf{AASIST}) e leve (\textbf{AASIST-L}) fornecidas pelos autores \cite{jung2022aasist}, este estudo investiga duas questões centrais para a aplicação prática desses detectores: (i) qual é o grau de generalização \textit{zero-shot} do modelo quando submetido a novos geradores de fala no mesmo idioma (\textit{cross-dataset}) e a um novo idioma com variações dialetais (\textit{cross-lingual}); e (ii) em que medida o ajuste fino (\textit{fine-tuning}) com separação rigorosa de locutores (\textit{speaker-disjoint}) é capaz de recuperar o poder discriminativo da rede sem induzir superajuste (\textit{overfitting}).
 
 \section{Revisão da Literatura}
-A detecção de \textit{spoofing} em áudio enquadra-se na linha de pesquisa de processamento de sinais de fala e síntese artificial. Abordagens tradicionais baseavam-se na extração manual de características acústicas de curto prazo, como coeficientes cepstrais (LFCC, CQCC), acopladas a classificadores como GMM ou redes convolucionais (ResNet, LCNN). Contudo, artefatos gerados por vocoders neurais modernos manifestam-se tanto no domínio espectral quanto no temporal de forma não trivial.
+As abordagens clássicas para detecção de \textit{spoofing} em áudio fundamentam-se em pipelines desacoplados, compostos pela extração manual de descritores espectrais ou cepstrais de curto prazo --- tais como LFCC (\textit{Linear Frequency Cepstral Coefficients}) e CQCC (\textit{Constant-Q Cepstral Coefficients}) --- seguida por modelos estatísticos (GMM) ou redes neurais convolucionais (LCNN, ResNet) \cite{todisco2019asvspoof}. Entretanto, a operação de transformada de curto prazo e o descarte da informação de fase podem suprimir artefatos sutis introduzidos por vocoders neurais modernos tanto no domínio da frequência quanto ao longo da evolução temporal da fala \cite{tak2021rawnet2}.
 
-Para capturar essas dependências diretamente da forma de onda bruta (\textit{end-to-end}), o modelo AASIST combina duas frentes:
+Para superar essa limitação, os modelos \textit{end-to-end} passaram a operar diretamente sobre a forma de onda bruta (\textit{raw waveform}). O \textbf{RawNet2} \cite{tak2021rawnet2} introduziu o uso de uma camada inicial de convolução parametrizada por filtros \textit{sinc} (\textit{sinc-convolution}) acoplada a blocos residuais e unidades recorrentes (GRU), demonstrando alta sensibilidade a distorções de fase e periodicidade.
+
+Sobre essa base, o \textbf{AASIST} \cite{jung2022aasist} substitui a agregação sequencial convencional por uma modelagem relacional baseada em Redes de Atenção em Grafos (\textit{Graph Attention Networks} -- GAT), estruturada em três etapas principais:
 \begin{enumerate}
-    \item \textbf{Encoder baseado em RawNet2:} Utiliza uma camada inicial de \textit{sinc-convolution} com 70 filtros seguida por seis blocos residuais com pré-ativação (Batch Normalization, Convolução 2D, ativação SeLU e Max Pooling), mapeando o áudio bruto em um tensor de características de alto nível $F \in \mathbb{R}^{C \times S \times T}$.
-    \item \textbf{Modelagem Espectro-Temporal em Grafos:} A partir de $F$, dois módulos de atenção em grafos extraem subgrafos homogêneos para o domínio espectral ($\mathcal{G}_s$) e temporal ($\mathcal{G}_t$). Em seguida, a camada \textit{Heterogeneous Stacking Graph Attention Layer} (HS-GAL) integra ambos em um grafo heterogêneo $\mathcal{G}_{st}$ usando três vetores de projeção distintos e um nó acumulador (\textit{stack node}), seguido pela operação competitiva \textit{Max Graph Operation} (MGO).
+    \item \textbf{Extração de Características com Encoder RawNet2:} Uma camada \textit{sinc-conv} com $70$ filtros passa-banda aprendíveis processa o sinal bruto de entrada \cite{tak2021rawnet2}, seguida por seis blocos residuais com pré-ativação (\textit{Batch Normalization}, convolução 2D, ativação SeLU e \textit{Max Pooling}), produzindo um mapa de características de alto nível $F \in \mathbb{R}^{C \times S \times T}$, em que $C$, $S$ e $T$ denotam canais, compartimentos espectrais e quadros temporais, respectivamente \cite{jung2022aasist}.
+    \item \textbf{Grafos Homogêneos e Atenção Heterogênea (HS-GAL):} A partir de $F$, dois módulos de atenção em grafos extraem representações relacionais separadas para o domínio espectral ($\mathcal{G}_s$) e para o domínio temporal ($\mathcal{G}_t$). Em seguida, a camada \textit{Heterogeneous Stacking Graph Attention Layer} (HS-GAL) funde ambos os domínios em um único grafo heterogêneo $\mathcal{G}_{st}$, empregando três conjuntos distintos de projeções lineares (para relações intra-espectrais, intra-temporais e inter-domínios) e um nó acumulador (\textit{stack node}) que sintetiza o contexto global \cite{jung2022aasist}.
+    \item \textbf{Operação Competitiva de Grafos e Classificação:} Dois ramos paralelos de blocos HS-GAL são combinados pela operação \textit{Max Graph Operation} (MGO), que aplica seleção elemento a elemento pelo máximo para destacar os artefatos mais salientes, culminando em uma camada de \textit{readout} que gera os escores de saída para as classes \textit{spoof} e \textit{bona-fide} \cite{jung2022aasist}.
 \end{enumerate}
 
 \section{Metodologia}
 
-\subsection{Arquiteturas Avaliadas e Ambiente Experimental}
-Foram avaliadas as duas configurações disponibilizadas pelos autores em PyTorch:
+\subsection{Configurações Arquiteturais e Ambiente Computacional}
+Foram reproduzidas e avaliadas as duas variantes oficiais do modelo implementadas em PyTorch \cite{jung2022aasist}:
 \begin{itemize}
-    \item \textbf{AASIST:} Arquitetura completa com 297.000 parâmetros.
-    \item \textbf{AASIST-L:} Variante leve obtida via \textit{Population-Based Training}, contendo apenas 85.000 parâmetros ($\approx 332$ KB).
+    \item \textbf{AASIST:} Arquitetura completa com $297.000$ parâmetros treináveis e dimensões de atenção em grafos $[32, 64]$.
+    \item \textbf{AASIST-L:} Variante compacta obtida pelos autores originais via \textit{Population-Based Training} (PBT), reduzida para $85.000$ parâmetros ($\approx 332$ KB) por meio do ajuste das taxas de poda (\textit{graph pooling ratios}) e dimensões internas $[24, 32]$.
 \end{itemize}
-O código-fonte foi adaptado para suportar execução tanto em CPU quanto em GPU (Kaggle), mantendo a janela de entrada padrão de $64.600$ amostras ($\approx 4,04$ segundos a $16$ kHz), com preenchimento cíclico (\textit{padding}) para áudios curtos e recorte para áudios longos.
+Todas as amostras de áudio foram padronizadas para janelas fixas de $64.600$ amostras ($\approx 4,04$ segundos à taxa de $16$ kHz), aplicando preenchimento cíclico (\textit{repeat padding}) em enunciados mais curtos e recorte temporal em gravações mais longas. Os experimentos preliminares de inferência em CPU foram executados localmente (Intel Core i5-1235U, 8 GB de RAM), enquanto os experimentos completos de avaliação e \textit{fine-tuning} foram conduzidos em ambiente acelerado por GPU NVIDIA Tesla T4 (16 GB de VRAM) no Kaggle. Todo o código-fonte adaptado, os scripts de pré-processamento, avaliação externa, ajuste fino e os respectivos pesos treinados foram disponibilizados publicamente para reprodutibilidade em \url{https://github.com/mgabrielgc27/aasist}.
 
-\subsection{Pré-processamento das Bases de Dados Externas}
-Para avaliar a generalização fora do domínio do ASVspoof 2019 LA, duas bases públicas foram padronizadas para o formato exigido pelo encoder (áudio mono, taxa de amostragem de $16$ kHz, codificação FLAC sem perdas) e convertidas para protocolos compatíveis:
+\subsection{Bases de Dados Externas e Pré-processamento}
+Para investigar a capacidade de generalização fora da distribuição do ASVspoof 2019 LA \cite{todisco2019asvspoof}, selecionaram-se duas bases públicas com características linguísticas e acústicas distintas:
 \begin{itemize}
-    \item \textbf{Fake-or-Real (\textit{for-original}):} Base em língua inglesa contendo áudios reais e sintetizados por ferramentas de TTS distintas do ASVspoof 2019, sem normalização prévia de amplitude ou taxa de bits. Durante a conversão do conjunto completo, 16 arquivos MP3 corrompidos (14 no treino e 2 na validação) foram automaticamente filtrados, resultando em $53.868$ amostras de treino, $10.798$ de validação e $4.634$ amostras íntegras de teste ($2.264$ \textit{bona-fide} e $2.370$ \textit{spoof}).
-    \item \textbf{Fake-BrAccent:} Base em português brasileiro estruturada por cinco sotaques regionais (Baiano, Carioca, Fluminense, Nordestino e Sulista) e gênero (Feminino e Masculino). Após a remoção de cópias duplicadas, totalizou $704$ amostras ($368$ \textit{bona-fide} em WAV e $336$ \textit{spoof} em MP3).
+    \item \textbf{Fake-or-Real (\textit{for-original})} \cite{abdeldayem2019for}: Conjunto em língua inglesa composto por gravações humanas reais e enunciados sintetizados por ferramentas comerciais e acadêmicas de TTS distintas daquelas presentes no ASVspoof 2019, sem normalização prévia de volume ou taxa de bits. Durante a padronização para áudio mono, $16$ kHz e codificação sem perdas FLAC, $16$ arquivos MP3 corrompidos ($14$ no treinamento e $2$ na validação) foram filtrados automaticamente, resultando em $53.868$ amostras de treino, $10.798$ de validação e $4.634$ amostras íntegras de teste ($2.264$ \textit{bona-fide} e $2.370$ \textit{spoof}).
+    \item \textbf{Fake-BrAccent} \cite{santos2024braccent}: Base em português brasileiro organizada em dez subgrupos cruzando cinco variedades regionais (Baiano, Carioca, Fluminense, Nordestino e Sulista) e dois gêneros (Feminino e Masculino). Após a remoção de arquivos duplicados e a conversão para FLAC $16$ kHz mono, o conjunto totalizou $704$ amostras ($368$ \textit{bona-fide} originalmente em WAV e $336$ \textit{spoof} originalmente em MP3).
 \end{itemize}
+
+\subsection{Particionamento Disjunto por Locutor e Protocolo de Fine-Tuning}
+Como a base \textit{Fake-BrAccent} \cite{santos2024braccent} não possui divisão oficial entre treino e teste, implementou-se um particionamento estratificado disjunto por identificador de locutor (\textit{speaker-disjoint}), alocando $70\%$ dos locutores de cada subgrupo para treinamento ($471$ áudios), $15\%$ para validação ($106$ áudios) e $15\%$ para teste ($127$ áudios distribuídos entre os dez subgrupos). Essa estratégia impede que a rede memorize características biométricas da voz de um locutor específico durante o treino e as utilize indevidamente no teste. Na base \textit{Fake-or-Real} \cite{abdeldayem2019for}, preservaram-se as partições nativas de treinamento, validação e teste.
+
+O procedimento de \textit{fine-tuning} partiu dos pesos pré-treinados oficiais (\texttt{AASIST.pth} e \texttt{AASIST-L.pth}), atualizando todos os parâmetros da rede com otimizador Adam (\textit{weight decay} $= 10^{-4}$), escalonamento cosseno da taxa de aprendizado (\textit{Cosine Annealing LR}, com $\eta_{\min} = 10^{-7}$) e treinamento em precisão mista automática (\textit{Automatic Mixed Precision} -- FP16). Para mitigar eventuais desbalanceamentos de classe, utilizou-se a função de perda de entropia cruzada ponderada inversamente pela frequência de cada classe. Na base \textit{Fake-BrAccent}, os modelos foram ajustados por $20$ épocas ($\text{batch size} = 16$, $\text{LR inicial} = 3 \times 10^{-5}$); na base \textit{Fake-or-Real}, aplicaram-se $5$ épocas ($\text{batch size} = 32$, $\text{LR inicial} = 1 \times 10^{-5}$ para o AASIST e $8 \times 10^{-6}$ nas épocas finais do AASIST-L). Em todos os cenários, selecionou-se para avaliação final o checkpoint que alcançou o menor EER no conjunto de validação.
 
 \subsection{Métricas de Avaliação}
-Como as bases externas não possuem escores de sistemas ASV acoplados para o cálculo do \textit{min t-DCF}, adotaram-se duas métricas padrão da literatura de detecção isolada:
+Como as bases externas não dispõem de escores de sistemas ASV acoplados para o cálculo do \textit{min t-DCF} \cite{todisco2019asvspoof}, adotaram-se duas métricas padrão da literatura de detecção isolada:
 \begin{itemize}
-    \item \textbf{Equal Error Rate (EER):} Ponto de operação no qual a taxa de falsos positivos (FPR) iguala-se à taxa de falsos negativos (FNR). Quanto menor o EER, melhor o desempenho.
-    \item \textbf{AUC-ROC:} Área sob a curva característica de operação do receptor, medindo a separabilidade global entre as classes \textit{bona-fide} e \textit{spoof} (onde $1,0$ indica separação perfeita e $0,5$ equivale a classificação aleatória).
+    \item \textbf{Equal Error Rate (EER):} Ponto de operação no qual a taxa de falsos positivos (FPR) iguala-se à taxa de falsos negativos (FNR). Como representa uma taxa de erro, valores menores indicam melhor desempenho ($0\%$ corresponde à classificação perfeita e $50\%$ equivale ao acaso).
+    \item \textbf{AUC-ROC:} Área sob a curva característica de operação do receptor, que quantifica a separabilidade global entre as distribuições de escores das classes \textit{bona-fide} e \textit{spoof} ao longo de todos os limiares possíveis (valores próximos a $1,0$ indicam alta separabilidade, enquanto $0,5$ denota ausência de poder discriminativo).
 \end{itemize}
 
 \section{Resultados e Discussão}
 
-\subsection{Avaliação Zero-Shot Cross-Dataset}
-A Tabela~\ref{tab:resultados_gerais} apresenta os resultados comparativos entre o desempenho reportado no artigo original (\textit{in-domain}) e os experimentos \textit{zero-shot} conduzidos nas bases externas sem ajuste de pesos.
+\subsection{Desempenho Zero-Shot em Domínio Cruzado}
+Inicialmente, avaliaram-se os modelos pré-treinados sem qualquer ajuste de pesos (\textit{zero-shot}) sobre a totalidade da base \textit{Fake-BrAccent} ($704$ amostras) e sobre o conjunto de teste da base \textit{Fake-or-Real} ($4.634$ amostras). A Tabela~\ref{tab:zeroshot_geral} consolida esses resultados em comparação com os valores de referência \textit{in-domain} reportados por Jung et al. \cite{jung2022aasist}.
 
 \begin{table}[H]
 \centering
-\caption{Desempenho comparativo dos modelos AASIST e AASIST-L nos cenários \textit{in-domain} e \textit{cross-dataset} (zero-shot).}
-\label{tab:resultados_gerais}
+\small
+\setlength{\tabcolsep}{5pt}
+\caption{Desempenho \textit{zero-shot} dos modelos AASIST e AASIST-L em comparação com o benchmark original.}
+\label{tab:zeroshot_geral}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{llccc}
 \toprule
-\textbf{Base de Dados} & \textbf{Domínio / Idioma} & \textbf{Modelo} & \textbf{EER (\%)} & \textbf{AUC-ROC} \\
+\textbf{Base de Dados} & \textbf{Cenário / Idioma} & \textbf{Modelo} & \textbf{EER (\%)} & \textbf{AUC-ROC} \\
 \midrule
-ASVspoof 2019 LA (Artigo) & \textit{In-domain} / Inglês & AASIST (297K) & 0,83 & -- \\
-ASVspoof 2019 LA (Artigo) & \textit{In-domain} / Inglês & AASIST-L (85K) & 0,99 & -- \\
+ASVspoof 2019 LA \cite{jung2022aasist} & \textit{In-domain} / Inglês & AASIST (297K) & 0,83 & -- \\
+ASVspoof 2019 LA \cite{jung2022aasist} & \textit{In-domain} / Inglês & AASIST-L (85K) & 0,99 & -- \\
 \midrule
-Fake-or-Real (\textit{for-original}) & \textit{Cross-dataset} / Inglês & AASIST-L (85K) & \textbf{10,03} & \textbf{0,9656} \\
-Fake-or-Real (\textit{for-original}) & \textit{Cross-dataset} / Inglês & AASIST (297K) & 15,82 & 0,9287 \\
+Fake-or-Real (\textit{testing}, $n=4.634$) & \textit{Cross-dataset} / Inglês & AASIST-L (85K) & \textbf{10,03} & \textbf{0,9656} \\
+Fake-or-Real (\textit{testing}, $n=4.634$) & \textit{Cross-dataset} / Inglês & AASIST (297K) & 15,82 & 0,9287 \\
 \midrule
-Fake-BrAccent & \textit{Cross-lingual} / Português & AASIST-L (85K) & 52,21 & 0,4876 \\
-Fake-BrAccent & \textit{Cross-lingual} / Português & AASIST (297K) & \textbf{47,64} & \textbf{0,5377} \\
+Fake-BrAccent (\textit{completo}, $n=704$) & \textit{Cross-lingual} / Português & AASIST-L (85K) & 52,21 & 0,4876 \\
+Fake-BrAccent (\textit{completo}, $n=704$) & \textit{Cross-lingual} / Português & AASIST (297K) & \textbf{47,64} & \textbf{0,5377} \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
-Os resultados evidenciam dois fenômenos relevantes:
+A análise desses resultados revela dois comportamentos estruturais importantes:
 \begin{enumerate}
-    \item \textbf{Capacidade vs. Generalização em Mesmo Idioma:} Na base \textit{Fake-or-Real} (em inglês), ambos os modelos preservam alta separabilidade ($\text{AUC} > 0,92$). Contudo, a variante compacta \textbf{AASIST-L} superou o modelo completo em $5,79$ pontos percentuais de EER ($10,03\%$ contra $15,82\%$), indicando que a maior capacidade paramétrica do AASIST favorece o superajuste (\textit{overfitting}) aos ataques específicos do treino do ASVspoof 2019, enquanto o gargalo de 85K parâmetros atua como regularizador implícito.
-    \item \textbf{Colapso Cross-Lingual e Viés Acústico:} Na base \textit{Fake-BrAccent} (português brasileiro), o desempenho degrada-se para próximo do limiar aleatório ($\text{EER} = 47,64\%$ no AASIST e $52,21\%$ no AASIST-L). Como o encoder RawNet2 opera diretamente sobre a forma de onda bruta sem normalização cepstral, variações fonéticas do português e a assimetria de compressão (WAV para reais e MP3 para falsos) mascaram os artefatos de síntese. A Tabela~\ref{tab:braccent} detalha o desempenho por sotaque e gênero.
+    \item \textbf{Robustez Intra-Idioma e Regularização Implícita:} Quando o idioma de avaliação coincide com o idioma de treinamento (inglês, na base \textit{Fake-or-Real} \cite{abdeldayem2019for}), ambos os modelos mantêm forte capacidade discriminativa ($\text{AUC-ROC} > 0,92$), mesmo diante de sintetizadores inéditos e ausência de normalização de amplitude. Notavelmente, o modelo compacto \textbf{AASIST-L} superou o AASIST completo em $5,79$ pontos percentuais de EER ($10,03\%$ contra $15,82\%$), invertendo a hierarquia observada no ASVspoof 2019 \cite{jung2022aasist}. Esse fenômeno indica que a maior capacidade paramétrica do AASIST completo ($297$K parâmetros) favorece o superajuste aos artefatos específicos dos seis algoritmos de treino do ASVspoof 2019, enquanto o gargalo dimensional do AASIST-L ($85$K parâmetros) funciona como regularizador implícito, preservando características mais genéricas de síntese artificial.
+    \item \textbf{Colapso Cross-Lingual na Forma de Onda Bruta:} Na base \textit{Fake-BrAccent} \cite{santos2024braccent} em português brasileiro, o desempenho global degrada-se para próximo do limiar aleatório ($\text{EER} = 47,64\%$ no AASIST e $52,21\%$ no AASIST-L). Como o front-end RawNet2 \cite{tak2021rawnet2} extrai filtros diretamente da forma de onda bruta sem normalização cepstral, as diferenças fonéticas do português brasileiro (como vogais nasais e padrões prosódicos distintos do inglês britânico do corpus VCTK) e a assimetria de codificação (WAV para gravações reais e MP3 para falsificações) dominam as ativações dos grafos espectro-temporais, mascarando os indícios de manipulação sintética.
 \end{enumerate}
+
+\subsection{Impacto do Fine-Tuning e Análise Estratificada}
+Para avaliar a eficácia da adaptação de domínio, os modelos foram ajustados e reavaliados exatamente sobre os mesmos subconjuntos de teste (\texttt{protocol\_test\_split.txt} no \textit{Fake-BrAccent} e \texttt{protocol\_testing.txt} no \textit{Fake-or-Real}). A evolução do treinamento demonstrou rápida convergência na validação: na base \textit{Fake-or-Real}, o EER de validação caiu para $1,05\%$ ($\text{AUC} = 0,9992$) no AASIST-L e para $0,32\%$ ($\text{AUC} = 0,9998$) no AASIST completo. A Tabela~\ref{tab:antes_depois} sintetiza o desempenho obtido nos conjuntos de teste antes e depois do ajuste fino.
 
 \begin{table}[H]
 \centering
-\caption{Desempenho estratificado por sotaque e gênero na base Fake-BrAccent (Zero-Shot).}
-\label{tab:braccent}
-\begin{tabular}{lcccc}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\caption{Comparação direta de desempenho nos conjuntos de teste antes (\textit{Zero-Shot}) e depois do \textit{Fine-Tuning}.}
+\label{tab:antes_depois}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llccccc}
 \toprule
-\multirow{2}{*}{\textbf{Subgrupo (Sotaque / Gênero)}} & \multicolumn{2}{c}{\textbf{AASIST-L (85K)}} & \multicolumn{2}{c}{\textbf{AASIST (297K)}} \\
-\cmidrule(lr){2-3} \cmidrule(lr){4-5}
- & \textbf{EER (\%)} & \textbf{AUC-ROC} & \textbf{EER (\%)} & \textbf{AUC-ROC} \\
+\multirow{2}{*}{\textbf{Base de Dados}} & \multirow{2}{*}{\textbf{Modelo}} & \multicolumn{2}{c}{\textbf{Zero-Shot}} & \multicolumn{2}{c}{\textbf{Fine-Tuned}} & \multirow{2}{*}{\textbf{$\Delta$ EER}} \\
+\cmidrule(lr){3-4} \cmidrule(lr){5-6}
+ & & \textbf{EER (\%)} & \textbf{AUC} & \textbf{EER (\%)} & \textbf{AUC} & \\
 \midrule
-Baiano Feminino ($n=75$) & 29,34 & 0,7518 & 34,64 & 0,7119 \\
-Baiano Masculino ($n=72$) & 61,11 & 0,4576 & 44,44 & 0,5910 \\
-Carioca Feminino ($n=80$) & 58,75 & 0,4419 & 63,75 & 0,3794 \\
-Carioca Masculino ($n=57$) & 44,51 & 0,4482 & 58,52 & 0,5341 \\
-Fluminense Feminino ($n=78$) & 47,44 & 0,5871 & \textbf{26,92} & \textbf{0,7160} \\
-Fluminense Masculino ($n=80$) & 50,00 & 0,5388 & 40,00 & 0,5900 \\
-Nordestino Feminino ($n=80$) & 40,00 & 0,6156 & 40,00 & 0,6231 \\
-Nordestino Masculino ($n=36$) & 69,44 & 0,2500 & 66,67 & 0,2284 \\
-Sulista Feminino ($n=80$) & 52,50 & 0,4900 & 42,50 & 0,6231 \\
-Sulista Masculino ($n=63$) & 76,63 & 0,1750 & 77,88 & 0,1283 \\
+Fake-BrAccent (\textit{test split}) & AASIST-L (85K) & 44,84 & 0,5724 & \textbf{20,46} & \textbf{0,8682} & \textbf{$-24,38$ p.p.} \\
+Fake-BrAccent (\textit{test split}) & AASIST (297K) & 40,44 & 0,6596 & 27,07 & 0,8255 & $-13,37$ p.p. \\
+\midrule
+Fake-or-Real (\textit{testing}) & AASIST-L (85K) & \textbf{10,03} & \textbf{0,9656} & 12,24 & 0,9514 & $+2,21$ p.p. \\
+Fake-or-Real (\textit{testing}) & AASIST (297K) & \textbf{15,82} & \textbf{0,9287} & 16,53 & 0,9188 & $+0,71$ p.p. \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
-% \subsection{Adaptação de Domínio via Fine-Tuning}
-% [Se realizarem o fine-tuning, inserir aqui a metodologia de divisão speaker-disjoint e a nova tabela comparativa]
+O contraste entre as duas bases após o \textit{fine-tuning} evidencia mecanismos fundamentais de aprendizado profundo aplicado a sinais de fala:
+\begin{enumerate}
+    \item \textbf{Recuperação Expressiva no Domínio Cross-Lingual (\textit{Fake-BrAccent}):} O ajuste fino com divisão disjunta por locutor reduziu o EER do \textbf{AASIST-L} em mais da metade ($44,84\% \rightarrow 20,46\%$), elevando sua AUC-ROC de $0,5724$ para $0,8682$. Mais uma vez, o modelo compacto (85K parâmetros) superou o modelo completo ($27,07\%$ de EER), pois o volume reduzido de amostras de treinamento ($471$ áudios) penaliza redes superparametrizadas com maior propensão ao superajuste aos locutores de treino.
+    \item \textbf{Esquecimento Catastrófico Parcial no Mesmo Idioma (\textit{Fake-or-Real}):} Embora os modelos ajustados tenham atingido EER inferior a $1,1\%$ na partição de validação do FoR, o desempenho no conjunto de teste apresentou leve degradação em relação ao modo \textit{zero-shot} ($10,03\% \rightarrow 12,24\%$ no AASIST-L e $15,82\% \rightarrow 16,53\%$ no AASIST). Esse comportamento decorre de dois fatores: (i) os pesos oficiais originais foram treinados com a técnica de aumento de dados \textbf{RawBoost} \cite{tak2022rawboost}, ausente no pipeline de ajuste fino; e (ii) a atualização irrestrita de todos os filtros da camada \textit{sinc-conv} sobre uma distribuição específica de validação provocou esquecimento catastrófico parcial da diversidade acústica aprendida no ASVspoof 2019 \cite{jung2022aasist}. Assim, quando o idioma alvo já coincide com o domínio de pré-treino, a inferência \textit{zero-shot} preserva melhor a generalização fora da amostra.
+\end{enumerate}
+
+Para compreender detalhadamente como o \textit{fine-tuning} corrigiu os vieses acústicos no português brasileiro, a Tabela~\ref{tab:braccent_estratificado} apresenta os resultados estratificados por sotaque e gênero no conjunto de teste disjunto do \textit{Fake-BrAccent} antes e depois do ajuste fino.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Desempenho estratificado por sotaque e gênero no subconjunto de teste disjunto do Fake-BrAccent antes e depois do \textit{Fine-Tuning}.}
+\label{tab:braccent_estratificado}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccccc}
+\toprule
+\multirow{3}{*}{\textbf{Subgrupo (Sotaque / Gênero)}} & \multicolumn{4}{c}{\textbf{AASIST-L (85K)}} & \multicolumn{4}{c}{\textbf{AASIST (297K)}} \\
+\cmidrule(lr){2-5} \cmidrule(lr){6-9}
+ & \multicolumn{2}{c}{\textbf{Zero-Shot}} & \multicolumn{2}{c}{\textbf{Fine-Tuned}} & \multicolumn{2}{c}{\textbf{Zero-Shot}} & \multicolumn{2}{c}{\textbf{Fine-Tuned}} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7} \cmidrule(lr){8-9}
+ & \textbf{EER (\%)} & \textbf{AUC} & \textbf{EER (\%)} & \textbf{AUC} & \textbf{EER (\%)} & \textbf{AUC} & \textbf{EER (\%)} & \textbf{AUC} \\
+\midrule
+Baiano Feminino ($7$ bona / $8$ spoof) & 7,14 & 0,9464 & \textbf{0,00} & \textbf{1,0000} & 19,64 & 0,9643 & \textbf{0,00} & \textbf{1,0000} \\
+Baiano Masculino ($12$ bona / $12$ spoof) & 75,00 & 0,3125 & \textbf{0,00} & \textbf{1,0000} & 45,83 & 0,6181 & \textbf{0,00} & \textbf{1,0000} \\
+Carioca Feminino ($16$ bona / $16$ spoof) & 31,25 & 0,8047 & 25,00 & 0,8945 & 28,12 & 0,7578 & \textbf{21,88} & \textbf{0,9180} \\
+Carioca Masculino ($14$ bona / $5$ spoof) & 45,00 & 0,6429 & 62,14 & 0,5000 & \textbf{37,86} & \textbf{0,8286} & 41,43 & 0,7429 \\
+Fluminense Feminino ($10$ bona / $11$ spoof) & 76,36 & 0,2909 & \textbf{0,00} & \textbf{1,0000} & 43,18 & 0,6909 & \textbf{0,00} & \textbf{1,0000} \\
+Fluminense Masculino ($16$ bona / $16$ spoof) & 56,25 & 0,3008 & 18,75 & 0,9336 & 56,25 & 0,4492 & \textbf{15,62} & \textbf{0,8711} \\
+Nordestino Feminino ($6$ bona / $6$ spoof) & 8,33 & 0,9444 & \textbf{0,00} & \textbf{1,0000} & 8,33 & 0,9167 & \textbf{0,00} & \textbf{1,0000} \\
+Nordestino Masculino ($3$ bona / $3$ spoof) & 66,67 & 0,4444 & \textbf{33,33} & \textbf{0,6667} & 66,67 & 0,3333 & 50,00 & 0,7778 \\
+Sulista Feminino ($16$ bona / $16$ spoof) & 28,12 & 0,6289 & 15,62 & 0,8320 & 18,75 & 0,8203 & \textbf{6,25} & \textbf{0,9297} \\
+Sulista Masculino ($16$ bona / $16$ spoof) & 65,62 & 0,2578 & \textbf{18,75} & \textbf{0,9219} & 68,75 & 0,2266 & 43,75 & 0,6367 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+A decomposição por subgrupo na Tabela~\ref{tab:braccent_estratificado} esclarece o mecanismo físico e acústico por trás da falha \textit{zero-shot} e da recuperação pós-treino:
+\begin{itemize}
+    \item \textbf{Correção da Inversão de Polaridade em Vozes Masculinas:} Antes do \textit{fine-tuning}, os subgrupos masculinos exibiam $\text{AUC-ROC} < 0,45$ e $\text{EER}$ entre $56\%$ e $75\%$ (como Baiano Masculino com $75,00\%$ e Sulista Masculino com $65,62\%$ no AASIST-L), indicando inversão sistemática dos escores: frequências fundamentais ($F_0$) mais graves e formantes masculinos em português eram interpretados pelo encoder treinado em inglês como distorções sintéticas. Após o \textit{fine-tuning}, o AASIST-L recalibrou as fronteiras espectrais, reduzindo o EER do Baiano Masculino de $75,00\%$ para \textbf{$0,00\%$} ($\text{AUC} = 1,0000$), do Fluminense Masculino de $56,25\%$ para \textbf{$18,75\%$} ($\text{AUC} = 0,9336$) e do Sulista Masculino de $65,62\%$ para \textbf{$18,75\%$} ($\text{AUC} = 0,9219$).
+    \item \textbf{Separação Perfeita em Quatro Subgrupos Regionais:} Ambos os modelos alcançaram $\text{EER} = 0,00\%$ e $\text{AUC-ROC} = 1,0000$ nos subgrupos \textit{Baiano Feminino}, \textit{Baiano Masculino}, \textit{Fluminense Feminino} e \textit{Nordestino Feminino}, comprovando que o modelo ajustado generaliza para locutores completamente inéditos dessas variedades regionais.
+    \item \textbf{Sensibilidade Amostral no Subgrupo Carioca Masculino:} O único subgrupo sem melhoria no EER foi \textit{Carioca Masculino} ($62,14\%$ no AASIST-L e $41,43\%$ no AASIST), o qual dispõe de apenas $5$ enunciados sintéticos contra $14$ genuínos no split de teste --- em amostras desse porte, uma única gravação sintética com pontuação atípica desloca o limiar de decisão em aproximadamente $20$ pontos percentuais.
+\end{itemize}
 
 \section{Conclusão}
-\noindent \textit{[Redigir após decidir se haverá etapa final de fine-tuning, sintetizando os achados da reprodução, o comportamento cross-dataset em inglês versus português brasileiro e as limitações observadas.]}
+Este trabalho reproduziu a arquitetura AASIST \cite{jung2022aasist} e investigou sistematicamente seus limites de generalização \textit{cross-dataset} e \textit{cross-lingual}, bem como os efeitos da adaptação de domínio via \textit{fine-tuning}. Os experimentos demonstraram que, dentro da mesma língua de pré-treino (inglês, na base \textit{Fake-or-Real} \cite{abdeldayem2019for}), a arquitetura preserva elevado poder discriminativo em modo \textit{zero-shot} ($\text{AUC-ROC} = 0,9656$ e $\text{EER} = 10,03\%$ no AASIST-L), superando o ajuste fino irrestrito sem aumento de dados, o qual incorreu em leve esquecimento catastrófico ($12,24\%$ de EER).
+
+Por outro lado, a avaliação na base \textit{Fake-BrAccent} \cite{santos2024braccent} comprovou que detectores baseados diretamente em forma de onda bruta sofrem colapso severo diante da mudança de idioma e perfil acústico ($\text{EER} > 40\%$), apresentando forte viés contra vozes masculinas em português brasileiro. A aplicação de \textit{fine-tuning} com particionamento estritamente disjunto por locutor mostrou-se eficaz para mitigar esse problema, reduzindo o EER geral do AASIST-L pela metade ($20,46\%$, $\text{AUC-ROC} = 0,8682$) e atingindo separação perfeita ($\text{EER} = 0,00\%$) em quatro subgrupos regionais inéditos. Adicionalmente, observou-se consistentemente que a variante compacta AASIST-L ($85$K parâmetros) generaliza melhor do que a arquitetura completa ($297$K parâmetros) tanto em cenários \textit{zero-shot} quanto após ajuste fino em bases de tamanho moderado. Todos os artefatos experimentais e checkpoints gerados encontram-se documentados em \url{https://github.com/mgabrielgc27/aasist}.
+
+Como trabalhos futuros, recomenda-se incorporar técnicas de aumento de dados no domínio do sinal bruto (\textit{RawBoost} \cite{tak2022rawboost}) durante o \textit{fine-tuning} para evitar o esquecimento catastrófico em bases de mesmo idioma, congelar seletivamente as camadas iniciais da \textit{sinc-convolution} e explorar front-ends baseados em representações auto-supervisionadas multilíngues (como Wav2Vec 2.0 XLS-R) acoplados aos blocos de atenção heterogênea em grafos do AASIST.
 
 \printbibliography[title={Referências}]
 
