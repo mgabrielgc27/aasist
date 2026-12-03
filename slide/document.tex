@@ -1,0 +1,396 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Apresentação baseada no template Beamer da UFC                                %%
+%% Disciplina: Aprendizagem Profunda (SBL0117) - Semestre 2026.2                 %%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass{libs/ufc_format}
+% Inserting the preamble file with the packages
+\input{libs/preamble.tex}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+
+% Inserting the references file (garante citações numéricas [1] no biblatex)
+\addbibresource{referencias.bib}
+
+% Title
+\title[AASIST: Cross-Dataset e Adaptação de Domínio]{\Large\textbf{Detecção de Áudio Sintético e Clonagem de Voz com Redes de Atenção em Grafos Espectro-Temporais}}
+% Subtitle
+\subtitle{Reprodução, Avaliação Cross-Dataset e Adaptação de Domínio do AASIST}
+% Author of the presentation (nome curto no rodapé e 2 nomes na capa)
+\author[Correia, Magalhães e Rogerio]{
+    Marcos Gabriel Gomes Correia\and
+    Renan Dias Magalhães\and
+    Roney Davi Ramos Rogerio
+}
+% Institute's Name
+\institute[UFC - Campus Sobral]{
+    \normalsize{\email{https://github.com/mgabrielgc27/aasist}}
+    \newline
+    \department{Engenharia de Computação -- Aprendizagem Profunda (SBL0117)}
+    \newline
+    \ufc
+}
+% date of the presentation
+\date{Semestre 2026.2}
+
+% Remove a marca d'água do brasão no fundo dos slides para garantir leitura nítida
+\setbeamertemplate{background}{}
+\setbeamercolor{background canvas}{bg=white}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Start Document of the Presentation                                           %%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{document}
+% insert the code style
+\input{libs/code_style}
+
+%% ---------------------------------------------------------------------------
+% Slide 1: Capa
+\begin{frame}{}
+    \maketitle
+\end{frame}
+
+%% ---------------------------------------------------------------------------
+% Slide 2: Sumário e Divisão da Apresentação
+\begin{frame}{Sumário}
+    \tableofcontents
+\end{frame}
+
+%% ===========================================================================
+%% PARTE 1 — INTEGRANTE 1 (00:00 – 06:30)
+%% ===========================================================================
+\section{Contextualização e Arquitetura AASIST}
+
+% Slide 3: Motivação e Problema
+\begin{frame}{Motivação e o Desafio do Audio Deepfake}
+    \begin{itemize}
+        \item Avanços em \textbf{TTS} (\textit{Text-to-Speech}) e \textbf{VC} (\textit{Voice Conversion}) tornaram a fala sintética indistinguível da humana \cite{jung2022aasist}.
+        \item Ameaça direta a sistemas biométricos (\textit{Automatic Speaker Verification} -- ASV) e provas forenses \cite{todisco2019asvspoof}.
+    \end{itemize}
+
+    \vspace{0.2cm}
+
+    \begin{alertblock}{Limitação das Abordagens Clássicas}
+        Pipelines baseados em descritores manuais (\textbf{LFCC}, \textbf{CQCC}) + GMM/ResNet descartam a \textbf{informação de fase}, perdendo artefatos sutis de vocoders neurais \cite{tak2021rawnet2}.
+    \end{alertblock}
+
+    \vspace{0.2cm}
+
+    \begin{exampleblock}{Questões Investigadas neste Trabalho}
+        \begin{enumerate}
+            \item O AASIST generaliza \textit{zero-shot} para novos sintetizadores (\textit{cross-dataset}) e para o português brasileiro (\textit{cross-lingual})?
+            \item O ajuste fino (\textit{fine-tuning}) recupera o desempenho sem causar \textit{overfitting}?
+        \end{enumerate}
+    \end{exampleblock}
+\end{frame}
+
+%% ---------------------------------------------------------------------------
+% Slide 4: Arquitetura AASIST
+\begin{frame}{Arquitetura AASIST: Do Áudio Bruto aos Grafos}
+    Opera diretamente sobre a \textbf{forma de onda bruta} ($64.600$ amostras $\approx 4,04\text{ s}$ a $16\text{ kHz}$) em três estágios \cite{jung2022aasist}:
+
+    \vspace{0.2cm}
+
+    \begin{enumerate}
+        \item \textbf{Encoder RawNet2 \cite{tak2021rawnet2}:}
+        \begin{itemize}
+            \item Camada \textit{sinc-conv} ($70$ filtros passa-banda aprendíveis) + $6$ blocos residuais (BN, Conv2D, SeLU, MaxPool).
+            \item Gera mapa espectro-temporal de alto nível $F \in \mathbb{R}^{C \times S \times T}$.
+        \end{itemize}
+
+        \vspace{0.15cm}
+
+        \item \textbf{Grafos Homogêneos e Atenção Heterogênea (HS-GAL) \cite{jung2022aasist}:}
+        \begin{itemize}
+            \item Modela relações separadas na frequência ($\mathcal{G}_s$) e no tempo ($\mathcal{G}_t$).
+            \item Camada \textbf{HS-GAL} funde ambos em um grafo heterogêneo $\mathcal{G}_{st}$ com nó acumulador (\textit{stack node}).
+        \end{itemize}
+
+        \vspace{0.15cm}
+
+        \item \textbf{Operação Competitiva (MGO) e Classificação:}
+        \begin{itemize}
+            \item Dois ramos paralelos combinados via \textit{Max Graph Operation} (MGO) $\rightarrow$ \textit{readout} (\textit{spoof} vs. \textit{bona-fide}).
+        \end{itemize}
+    \end{enumerate}
+\end{frame}
+
+%% ---------------------------------------------------------------------------
+% Slide 5: Variantes Avaliadas
+\begin{frame}{Variantes Avaliadas: AASIST vs. AASIST-L}
+    Ambas as arquiteturas foram pré-treinadas pelos autores no \textbf{ASVspoof 2019 LA} (inglês, ataques A01--A06 no treino e A07--A19 no teste) \cite{jung2022aasist, todisco2019asvspoof}:
+
+    \vspace{0.3cm}
+
+    \begin{columns}[T]
+        \begin{column}{0.48\textwidth}
+            \begin{block}{AASIST (Completo)}
+                \begin{itemize}
+                    \item \textbf{Parâmetros:} $297.000$
+                    \item \textbf{Dimensões GAT:} $[32, 64]$
+                    \item \textbf{EER Original (LA):} $0,83\%$
+                    \item Alta capacidade representacional \textit{in-domain}.
+                \end{itemize}
+            \end{block}
+        \end{column}
+
+        \begin{column}{0.48\textwidth}
+            \begin{exampleblock}{AASIST-L (Compacto)}
+                \begin{itemize}
+                    \item \textbf{Parâmetros:} $85.000$ ($\approx 332\text{ KB}$)
+                    \item \textbf{Podado via:} \textit{Population-Based Training} (PBT) $[24, 32]$
+                    \item \textbf{EER Original (LA):} $0,99\%$
+                    \item Gargalo atua como \textbf{regularizador implícito}.
+                \end{itemize}
+            \end{exampleblock}
+        \end{column}
+    \end{columns}
+
+    \vspace{0.3cm}
+    \simplebox{Todo o código adaptado, protocolos e checkpoints foram publicados em: \texttt{github.com/mgabrielgc27/aasist}}
+\end{frame}
+
+%% ===========================================================================
+%% PARTE 2 — INTEGRANTE 2 (06:30 – 13:00)
+%% ===========================================================================
+\section{Metodologia e Adaptação de Domínio}
+
+% Slide 6: Bases Externas e Pré-processamento
+\begin{frame}{Bases Externas e Pré-Processamento}
+    Padronização de todos os enunciados para \textbf{FLAC $16\text{ kHz}$ mono} com \textit{repeat padding} ($64.600$ amostras):
+
+    \vspace{0.25cm}
+
+    \begin{block}{1. Fake-or-Real (\textit{for-original}) -- Inglês (\textit{Cross-Dataset}) \cite{abdeldayem2019for}}
+        \begin{itemize}
+            \item Novos sintetizadores comerciais/acadêmicos, sem normalização de volume.
+            \item Filtragem de $16$ arquivos MP3 corrompidos $\rightarrow$ $53.868$ treino, $10.798$ validação e \textbf{$4.634$ teste} ($2.264$ \textit{bona-fide} / $2.370$ \textit{spoof}).
+        \end{itemize}
+    \end{block}
+
+    \vspace{0.2cm}
+
+    \begin{block}{2. Fake-BrAccent -- Português Brasileiro (\textit{Cross-Lingual}) \cite{santos2024braccent}}
+        \begin{itemize}
+            \item $10$ subgrupos: $5$ sotaques (\textit{Baiano, Carioca, Fluminense, Nordestino, Sulista}) $\times$ $2$ gêneros (\textit{Feminino, Masculino}).
+            \item Remoção de duplicatas $\rightarrow$ \textbf{$704$ áudios} ($368$ \textit{bona-fide} em WAV / $336$ \textit{spoof} em MP3).
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%% ---------------------------------------------------------------------------
+% Slide 7: Particionamento Speaker-Disjoint e Fine-Tuning
+\begin{frame}{Particionamento \textit{Speaker-Disjoint} e Protocolo de Fine-Tuning}
+    \begin{alertblock}{Prevenção de Vazamento de Locutor}
+        O \textit{Fake-BrAccent} não possui divisão oficial. Implementou-se split estratificado \textbf{disjunto por locutor} (\textbf{70\% treino [$471$], 15\% validação [$106$], 15\% teste [$127$]}), impedindo a memorização de identidade vocal.
+    \end{alertblock}
+
+    \vspace{0.2cm}
+
+    \begin{itemize}
+        \item \textbf{Ambiente e Precisão:} GPU NVIDIA Tesla T4 (16 GB VRAM), treinamento em precisão mista automática (\textbf{AMP FP16}).
+        \item \textbf{Otimização:} Adam ($\text{weight decay} = 10^{-4}$), \textit{Cosine Annealing LR} ($\eta_{\min} = 10^{-7}$), Cross-Entropy ponderada pelo inverso da frequência das classes.
+        \item \textbf{Hiperparâmetros por Base:}
+        \begin{itemize}
+            \item \textit{Fake-BrAccent:} $20$ épocas, $\text{batch size} = 16$, $\text{LR inicial} = 3 \times 10^{-5}$.
+            \item \textit{Fake-or-Real:} $5$ épocas, $\text{batch size} = 32$, $\text{LR inicial} = 1 \times 10^{-5}$ ($8 \times 10^{-6}$ no AASIST-L).
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+%% ---------------------------------------------------------------------------
+% Slide 8: Métricas de Avaliação
+\begin{frame}{Métricas de Avaliação Isolada}
+    Como as bases externas não possuem escores de sistemas ASV acoplados para o cálculo do \textit{min t-DCF} \cite{todisco2019asvspoof}, adotaram-se duas métricas padrão:
+
+    \vspace{0.3cm}
+
+    \begin{columns}[T]
+        \begin{column}{0.48\textwidth}
+            \begin{block}{Equal Error Rate (EER)}
+                \begin{itemize}
+                    \item Ponto de operação onde $\text{FPR} = \text{FNR}$.
+                    \item \textbf{Quanto menor, melhor:}
+                    \begin{itemize}
+                        \item $0\% \rightarrow$ separação perfeita.
+                        \item $50\% \rightarrow$ classificação aleatória.
+                    \end{itemize}
+                \end{itemize}
+            \end{block}
+        \end{column}
+
+        \begin{column}{0.48\textwidth}
+            \begin{block}{AUC-ROC}
+                \begin{itemize}
+                    \item Área sob a curva ROC ao longo de todos os limiares.
+                    \item \textbf{Quanto maior, melhor:}
+                    \begin{itemize}
+                        \item $1,00 \rightarrow$ separabilidade total.
+                        \item $0,50 \rightarrow$ ausência de poder discriminativo.
+                    \end{itemize}
+                \end{itemize}
+            \end{block}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+%% ===========================================================================
+%% PARTE 3 — INTEGRANTE 3 (13:00 – 20:00)
+%% ===========================================================================
+\section{Resultados, Análise e Conclusão}
+
+% Slide 9: Resultados Zero-Shot
+\begin{frame}{Resultados \textit{Zero-Shot}: Generalização vs. Colapso}
+    \begin{table}
+        \centering
+        \scriptsize
+        \setlength{\tabcolsep}{4pt}
+        \resizebox{\textwidth}{!}{%
+        \begin{tabular}{llccc}
+            \toprule
+            \textbf{Base de Dados} & \textbf{Cenário / Idioma} & \textbf{Modelo} & \textbf{EER (\%)} & \textbf{AUC-ROC} \\
+            \midrule
+            ASVspoof 2019 LA \cite{jung2022aasist} & \textit{In-domain} / Inglês & AASIST (297K) & 0,83 & -- \\
+            ASVspoof 2019 LA \cite{jung2022aasist} & \textit{In-domain} / Inglês & AASIST-L (85K) & 0,99 & -- \\
+            \midrule
+            Fake-or-Real ($n=4.634$) & \textit{Cross-dataset} / Inglês & \textbf{AASIST-L (85K)} & \textbf{10,03} & \textbf{0,9656} \\
+            Fake-or-Real ($n=4.634$) & \textit{Cross-dataset} / Inglês & AASIST (297K) & 15,82 & 0,9287 \\
+            \midrule
+            Fake-BrAccent ($n=704$) & \textit{Cross-lingual} / PT-BR & AASIST-L (85K) & 52,21 & 0,4876 \\
+            Fake-BrAccent ($n=704$) & \textit{Cross-lingual} / PT-BR & AASIST (297K) & 47,64 & 0,5377 \\
+            \bottomrule
+        \end{tabular}%
+        }
+    \end{table}
+
+    \vspace{0.15cm}
+
+    \begin{itemize}
+        \item \textbf{Regularização Implícita no Inglês:} O modelo compacto \textbf{AASIST-L} superou o completo em $5,79\text{ p.p.}$ no FoR, evitando superajuste aos $6$ algoritmos de treino originais.
+        \item \textbf{Colapso \textit{Cross-Lingual} em PT-BR:} Diferenças fonéticas/prosódicas e assimetria de codec (WAV vs. MP3) na forma de onda bruta levam o detector ao nível do acaso.
+    \end{itemize}
+\end{frame}
+
+%% ---------------------------------------------------------------------------
+% Slide 10: Impacto do Fine-Tuning
+\begin{frame}{Impacto do \textit{Fine-Tuning}: Ganho em PT-BR vs. Esquecimento em EN}
+    \begin{table}
+        \centering
+        \scriptsize
+        \setlength{\tabcolsep}{3.5pt}
+        \resizebox{\textwidth}{!}{%
+        \begin{tabular}{llccccc}
+            \toprule
+            \multirow{2}{*}{\textbf{Base de Dados}} & \multirow{2}{*}{\textbf{Modelo}} & \multicolumn{2}{c}{\textbf{Zero-Shot}} & \multicolumn{2}{c}{\textbf{Fine-Tuned}} & \multirow{2}{*}{\textbf{$\Delta$ EER}} \\
+            \cmidrule(lr){3-4} \cmidrule(lr){5-6}
+             & & \textbf{EER (\%)} & \textbf{AUC} & \textbf{EER (\%)} & \textbf{AUC} & \\
+            \midrule
+            Fake-BrAccent (\textit{test split}) & \textbf{AASIST-L (85K)} & 44,84 & 0,5724 & \textbf{20,46} & \textbf{0,8682} & \textbf{$-24,38$ p.p.} \\
+            Fake-BrAccent (\textit{test split}) & AASIST (297K) & 40,44 & 0,6596 & 27,07 & 0,8255 & $-13,37$ p.p. \\
+            \midrule
+            Fake-or-Real (\textit{testing}) & \textbf{AASIST-L (85K)} & \textbf{10,03} & \textbf{0,9656} & 12,24 & 0,9514 & $+2,21$ p.p. \\
+            Fake-or-Real (\textit{testing}) & AASIST (297K) & \textbf{15,82} & \textbf{0,9287} & 16,53 & 0,9188 & $+0,71$ p.p. \\
+            \bottomrule
+        \end{tabular}%
+        }
+    \end{table}
+
+    \vspace{0.15cm}
+
+    \begin{itemize}
+        \item \textbf{Recuperação em PT-BR:} O EER do AASIST-L caiu pela metade ($44,84\% \rightarrow 20,46\%$), superando novamente o modelo de 297K parâmetros ($27,07\%$).
+        \item \textbf{Esquecimento Catastrófico Parcial no FoR:} Embora a validação tenha caído para $<1,1\%$, o teste degradou levemente ($+2,21\text{ p.p.}$) pela atualização irrestrita da \textit{sinc-conv} sem o aumento de dados \textbf{RawBoost} \cite{tak2022rawboost} do treino original.
+    \end{itemize}
+\end{frame}
+
+%% ---------------------------------------------------------------------------
+% Slide 11: Análise Estratificada por Sotaque e Gênero
+\begin{frame}{Análise Estratificada no Fake-BrAccent (Sotaque e Gênero)}
+    \begin{columns}[T]
+        \begin{column}{0.53\textwidth}
+            \begin{table}
+                \centering
+                \tiny
+                \setlength{\tabcolsep}{2.5pt}
+                \resizebox{\linewidth}{!}{%
+                \begin{tabular}{lcccc}
+                    \toprule
+                    \multirow{2}{*}{\textbf{Subgrupo (AASIST-L)}} & \multicolumn{2}{c}{\textbf{Zero-Shot}} & \multicolumn{2}{c}{\textbf{Fine-Tuned}} \\
+                    \cmidrule(lr){2-3} \cmidrule(lr){4-5}
+                     & \textbf{EER} & \textbf{AUC} & \textbf{EER} & \textbf{AUC} \\
+                    \midrule
+                    Baiano Feminino & 7,14\% & 0,95 & \textbf{0,00\%} & \textbf{1,00} \\
+                    Baiano Masculino & 75,00\% & 0,31 & \textbf{0,00\%} & \textbf{1,00} \\
+                    Carioca Feminino & 31,25\% & 0,80 & \textbf{25,00\%} & \textbf{0,89} \\
+                    Carioca Masculino* & 45,00\% & 0,64 & 62,14\% & 0,50 \\
+                    Fluminense Feminino & 76,36\% & 0,29 & \textbf{0,00\%} & \textbf{1,00} \\
+                    Fluminense Masculino & 56,25\% & 0,30 & \textbf{18,75\%} & \textbf{0,93} \\
+                    Nordestino Feminino & 8,33\% & 0,94 & \textbf{0,00\%} & \textbf{1,00} \\
+                    Nordestino Masculino & 66,67\% & 0,44 & \textbf{33,33\%} & \textbf{0,67} \\
+                    Sulista Feminino & 28,12\% & 0,63 & \textbf{15,62\%} & \textbf{0,83} \\
+                    Sulista Masculino & 65,62\% & 0,26 & \textbf{18,75\%} & \textbf{0,92} \\
+                    \bottomrule
+                \end{tabular}%
+                }
+            \end{table}
+        \end{column}
+
+        \begin{column}{0.45\textwidth}
+            \begin{itemize}
+                \item \textbf{Inversão de Polaridade Masculina:} No \textit{zero-shot}, vozes masculinas tiveram $\text{AUC} < 0,45$ ($F_0$ grave em PT-BR confundido com artefato sintético).
+                \item \textbf{Separação Perfeita ($\text{EER}=0\%$):} Alcançada em \textbf{4 subgrupos inéditos} (Baiano F/M, Fluminense F, Nordestino F).
+                \item \textbf{*Ressalva Amostral:} \textit{Carioca Masculino} possui apenas $5$ áudios \textit{spoof} ($1$ amostra desloca $20\text{ p.p.}$ no EER).
+            \end{itemize}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+%% ---------------------------------------------------------------------------
+% Slide 12: Conclusão e Trabalhos Futuros
+\begin{frame}{Conclusões e Trabalhos Futuros}
+    \begin{successbox}{Principais Conclusões}
+        \begin{enumerate}
+            \item \textbf{Capacidade vs. Generalização:} O modelo compacto \textbf{AASIST-L} ($85$K parâmetros) supera o AASIST ($297$K) tanto em \textit{zero-shot} quanto após ajuste fino em bases moderadas.
+            \item \textbf{Mesmo Idioma vs. Troca de Idioma:} No inglês (FoR), o \textit{zero-shot} ($\text{EER}=10,03\%$) supera o \textit{fine-tuning} sem \textit{RawBoost}; no português, o \textit{fine-tuning speaker-disjoint} reduz o EER pela metade ($20,46\%$).
+        \end{enumerate}
+    \end{successbox}
+
+    \vspace{0.25cm}
+
+    \begin{block}{Trabalhos Futuros}
+        \begin{itemize}
+            \item Incorporar aumento de dados no domínio do tempo (\textbf{RawBoost} \cite{tak2022rawboost}) durante o \textit{fine-tuning} e padronizar taxas de compressão de áudio.
+            \item Congelar seletivamente camadas iniciais da \textit{sinc-convolution}.
+            \item Explorar front-ends auto-supervisionados multilíngues (\textbf{Wav2Vec 2.0 XLS-R}) acoplados aos grafos heterogêneos do AASIST.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%% ---------------------------------------------------------------------------
+% Reference frames
+\section*{Referências}
+\begin{frame}[allowframebreaks]
+    \frametitle{Referências}
+    \printbibliography
+\end{frame}
+
+%% ---------------------------------------------------------------------------
+% Final frame
+\begin{frame}{}
+    \centering
+    \huge{\textbf{\example{Obrigado pela Atenção!}}}
+    
+    \vspace{0.8cm}
+    
+    \Large{\textbf{Perguntas e Discussões}}
+    
+    \vspace{0.8cm}
+    
+    \normalsize{\textbf{Repositório e Checkpoints:}}
+    \newline
+    \vspace*{0.2cm}
+    \large{\email{https://github.com/mgabrielgc27/aasist}}
+\end{frame}
+
+\end{document}
